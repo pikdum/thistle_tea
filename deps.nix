@@ -620,7 +620,7 @@ let
 
       phoenix_live_view =
         let
-          version = "1.2.15";
+          version = "1.2.16";
           drv = buildMix {
             inherit version;
             name = "phoenix_live_view";
@@ -629,7 +629,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "phoenix_live_view";
-              sha256 = "06de7d327a964c81e93a4d64f67088852bf3512f30c04af563101feaac1deaf1";
+              sha256 = "791e7a36c8c3288366362f515a2fe52e561a31fcb20ea6e1e8c12e108028ed5d";
             };
 
             beamDeps = [
