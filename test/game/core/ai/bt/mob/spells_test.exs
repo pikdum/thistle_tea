@@ -21,18 +21,34 @@ defmodule ThistleTea.Game.Core.AI.BT.Mob.SpellsTest do
   alias ThistleTea.Game.Core.Entity.TargetRef
   alias ThistleTea.Game.Core.Guid
   alias ThistleTea.Game.Core.Spell
+  alias ThistleTea.Game.Core.Spell.Cast
+  alias ThistleTea.Game.Core.Spell.Casting
   alias ThistleTea.Game.Core.Spell.Cooldowns
   alias ThistleTea.Game.Core.Spell.Effect
+  alias ThistleTea.Game.Core.Spell.SpellEffect
   alias ThistleTea.Game.Core.Spell.Target
   alias ThistleTea.Game.Core.WorldRef
   alias ThistleTea.Game.World.Entity.AIEnvironment
+  alias ThistleTea.Game.World.Entity.Mob, as: MobServer
   alias ThistleTea.Game.World.Metadata
   alias ThistleTea.Game.World.SpatialHash
+  alias ThistleTea.Game.World.Spell.SpellRequirements
   alias ThistleTea.Test.Unique
 
   defp context(state), do: AIEnvironment.context(state, 1_000)
 
   describe "flags_allow?/4" do
+    test "auto-repeat counts for spell lists and still requires other flags to pass" do
+      target = hostile_player(20.0)
+      state = fixture_mob([]) |> with_target(target)
+      entry = entry(Unique.integer(), cast_flags: MapSet.new([:target_casting]))
+      Metadata.update(target, %{spell_activity: :auto_repeat})
+      context = context(state)
+      assert MobSpells.flags_allow?(state, entry, target, context)
+      melee = %{entry | cast_flags: MapSet.put(entry.cast_flags, :only_in_melee)}
+      refute MobSpells.flags_allow?(state, melee, target, context)
+    end
+
     test "aura_not_present checks another unit's current auras" do
       state = fixture_mob(spells: [], spellbook: %{})
       target = Guid.from_low_guid(:mob, 12_099, Unique.integer())
@@ -54,6 +70,46 @@ defmodule ThistleTea.Game.Core.AI.BT.Mob.SpellsTest do
   end
 
   describe "try_cast/3" do
+    test "Counterspell waits for an active cast and interrupts it on delivery" do
+      target = fixture_mob([])
+      target_guid = target.object.guid
+      Metadata.update(target_guid, %{faction_template: alliance()})
+      SpatialHash.update(:mobs, target_guid, 0, 20.0, 0.0, 0.0)
+      on_exit(fn -> SpatialHash.remove(:mobs, target_guid) end)
+
+      counterspell = %Spell{
+        id: 15_122,
+        school: :arcane,
+        cast_time_ms: 0,
+        duration_ms: 5_000,
+        range_yards: 30.0,
+        effects: [%Effect{index: 0, type: :interrupt_cast, implicit_target_a: :target_enemy}]
+      }
+
+      entry = entry(counterspell.id, cast_flags: MapSet.new([:target_casting]))
+      state = fixture_mob(spells: [entry], spellbook: %{counterspell.id => counterspell}) |> with_target(target_guid)
+      assert {:failure, idle, _} = MobSpells.try_cast(state, Blackboard.new(), context(state))
+      assert idle.internal.events == []
+
+      spell = %{fireball() | prevention_type: 1, interrupt_flags: 2}
+      cast = Cast.new(spell, Target.unit(state.object.guid), 500)
+      target = %{target | internal: %{target.internal | casting: cast}}
+      {:noreply, target} = MobServer.handle_continue(:maybe_broadcast, target)
+      if target.internal.ai_tick_ref, do: Process.cancel_timer(target.internal.ai_tick_ref)
+
+      {_, reacted, _} = MobSpells.try_cast(state, Blackboard.new(), context(state))
+      counter = reacted.internal.casting
+      assert %Cast{spell: ^counterspell} = counter
+      requirements = SpellRequirements.resolve(reacted, counter.spell, counter.targets)
+      launched = Casting.resolve_requirements(reacted, counter, requirements, 1_000)
+      delivery = Enum.find(launched.internal.events, &is_struct(&1, Effects.DeliverSpell))
+      assert %Effects.DeliverSpell{target_guid: ^target_guid} = delivery
+
+      {interrupted, _} = SpellEffect.receive(target, delivery.cast_context, delivery.spell, 1_000)
+      assert interrupted.internal.casting == nil
+      assert Cooldowns.school_locked?(interrupted, Spell.school_mask(:fire), 5_999)
+    end
+
     test "pet autocast toggles preserve the indices of delayed spells" do
       first = %{instant_self_buff() | id: 1}
       second = %{instant_self_buff() | id: 2}

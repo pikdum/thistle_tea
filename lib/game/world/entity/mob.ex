@@ -84,6 +84,7 @@ defmodule ThistleTea.Game.World.Entity.Mob do
   alias ThistleTea.Game.Core.Power.PowerRestoration
   alias ThistleTea.Game.Core.Pvp
   alias ThistleTea.Game.Core.Spell
+  alias ThistleTea.Game.Core.Spell.Casting
   alias ThistleTea.Game.Core.Spell.Combat, as: SpellCombat
   alias ThistleTea.Game.Core.Spell.Cooldowns
   alias ThistleTea.Game.Core.Spell.SpellFeedback
@@ -1870,6 +1871,7 @@ defmodule ThistleTea.Game.World.Entity.Mob do
        when is_integer(guid) and is_number(orientation) do
     Metadata.update(guid, %{
       orientation: orientation,
+      spell_activity: Casting.activity(state),
       evading?: evading?(state.internal.blackboard),
       follow_guid: follow_guid(state.internal.blackboard),
       lateral_speed: MovementBlock.lateral_speed(state.movement_block),

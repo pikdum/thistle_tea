@@ -17,6 +17,7 @@ defmodule ThistleTea.Game.World.Presence do
   alias ThistleTea.Game.Core.Pet.PlayerPossession
   alias ThistleTea.Game.Core.Pvp
   alias ThistleTea.Game.Core.Realm
+  alias ThistleTea.Game.Core.Spell.Casting
   alias ThistleTea.Game.World.Loader.Faction, as: FactionLoader
   alias ThistleTea.Game.World.Metadata
   alias ThistleTea.Game.World.Position
@@ -59,6 +60,7 @@ defmodule ThistleTea.Game.World.Presence do
   defp state_metadata(character) do
     character
     |> location_metadata()
+    |> Map.put(:spell_activity, Casting.activity(character))
     |> Map.put(:item_eligibility, ItemEligibility.from_character(character))
     |> Map.put(:invulnerability_interruptible?, Invulnerability.carrier?(character))
     |> Map.merge(PlayerCombat.projection(character))

@@ -70,6 +70,13 @@ defmodule ThistleTea.Game.Core.Spell.Casting do
   alias ThistleTea.Game.Core.Spell.UnitTargets
   alias ThistleTea.Game.Core.Stats.CastSpeed
 
+  def activity(%{internal: %Internal{casting: %Cast{phase: :preparing} = cast}}), do: {:casting, Cast.launch_at(cast)}
+
+  def activity(%{internal: %Internal{casting: %Cast{phase: :channel_tick, ends_at: ends_at}}}), do: {:casting, ends_at}
+
+  def activity(%{internal: %Internal{auto_shot: %{}}}), do: :auto_repeat
+  def activity(_entity), do: nil
+
   def start(entity, spell, targets, now, cast_item_guid \\ nil, cast_item_id \\ 0, opts \\ [])
 
   def start(

@@ -365,6 +365,28 @@ defmodule ThistleTea.Game.Core.AI.EventAITest do
       assert [%Effects.MonsterTalk{}, %Effects.MonsterTalk{}] = mob.internal.events
     end
 
+    test "target casting polls the combat victim and only starts its repeat timer on a cast" do
+      target = Unique.integer()
+      trigger = event(:target_casting, param1: 5_000, param2: 5_000, repeatable?: true)
+      mob = mob(events: [trigger], target: target, in_combat: true)
+
+      for activity <- [nil, :auto_repeat, {:casting, 1_000}] do
+        context = target_context(mob, target, %{spell_activity: activity})
+        {unfired, memory} = EventAI.tick(mob, Blackboard.new(), 1_000, context)
+        assert unfired.internal.events == []
+        refute Map.has_key?(memory.event_ai.timers, 0)
+      end
+
+      context = target_context(mob, target, %{spell_activity: {:casting, 1_001}})
+      idle = %{mob | internal: %{mob.internal | in_combat: false}}
+      {unfired, _} = EventAI.tick(idle, Blackboard.new(), 1_000, context)
+      assert unfired.internal.events == []
+
+      {fired, memory} = EventAI.tick(mob, Blackboard.new(), 1_000, context)
+      assert [%Effects.MonsterTalk{}] = fired.internal.events
+      assert memory.event_ai.timers[0] == 6_000
+    end
+
     test "fires victim-rooted events from immutable perception" do
       target = Guid.from_low_guid(:player, 3)
       rooted = event(:victim_rooted, param1: 10_000, param2: 10_000, repeatable?: true)

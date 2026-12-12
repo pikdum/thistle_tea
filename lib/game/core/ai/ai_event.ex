@@ -73,6 +73,7 @@ defmodule ThistleTea.Game.Core.AI.AIEvent do
       :range,
       :ooc_los,
       :target_hp,
+      :target_casting,
       :friendly_hp,
       :friendly_is_cc,
       :friendly_missing_buff,
@@ -105,6 +106,7 @@ defmodule ThistleTea.Game.Core.AI.AIEvent do
   defp event_type(10), do: :ooc_los
   defp event_type(11), do: :spawned
   defp event_type(12), do: :target_hp
+  defp event_type(13), do: :target_casting
   defp event_type(14), do: :friendly_hp
   defp event_type(15), do: :friendly_is_cc
   defp event_type(16), do: :friendly_missing_buff

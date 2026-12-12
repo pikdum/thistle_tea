@@ -625,6 +625,16 @@ defmodule ThistleTea.Game.Core.AI.EventAI do
     end
   end
 
+  defp satisfy(state, %AIEvent{event_type: :target_casting}, invoker_guid, %Context{perception: perception}) do
+    with true <- in_combat?(state),
+         target when is_integer(target) <- victim(state),
+         true <- Perception.casting?(perception, target) do
+      {:ok, invoker_guid}
+    else
+      _ -> :skip
+    end
+  end
+
   defp satisfy(state, %AIEvent{event_type: :target_mana} = event, invoker_guid, %Context{perception: perception}) do
     with true <- in_combat?(state),
          target when is_integer(target) <- victim(state),
@@ -856,8 +866,8 @@ defmodule ThistleTea.Game.Core.AI.EventAI do
     end
   end
 
-  defp repeat_params(%AIEvent{event_type: :kill} = event), do: {event.param1, event.param2}
-  defp repeat_params(%AIEvent{event_type: :victim_rooted} = event), do: {event.param1, event.param2}
+  defp repeat_params(%AIEvent{event_type: event_type} = event)
+       when event_type in [:kill, :victim_rooted, :target_casting], do: {event.param1, event.param2}
 
   defp repeat_params(%AIEvent{event_type: event_type} = event)
        when event_type in [:summoned_unit, :summoned_just_died, :summoned_just_despawn],

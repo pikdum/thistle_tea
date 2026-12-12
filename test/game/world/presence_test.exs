@@ -2,6 +2,8 @@ defmodule ThistleTea.Game.World.PresenceTest do
   use ExUnit.Case, async: false
 
   alias ThistleTea.Game.Core.AI.BT.Blackboard
+  alias ThistleTea.Game.Core.AI.BT.Context.Perception
+  alias ThistleTea.Game.Core.AI.BT.Context.Perception.Request
   alias ThistleTea.Game.Core.Aura
   alias ThistleTea.Game.Core.Combat.PlayerCombat
   alias ThistleTea.Game.Core.Entity.Character
@@ -14,10 +16,13 @@ defmodule ThistleTea.Game.World.PresenceTest do
   alias ThistleTea.Game.Core.Entity.TargetRef
   alias ThistleTea.Game.Core.Guid
   alias ThistleTea.Game.Core.Spell
+  alias ThistleTea.Game.Core.Spell.Cast
+  alias ThistleTea.Game.Core.Spell.Casting
   alias ThistleTea.Game.Core.Spell.CastValidation
   alias ThistleTea.Game.Core.Spell.Effect
   alias ThistleTea.Game.Core.Spell.Target
   alias ThistleTea.Game.Core.WorldRef
+  alias ThistleTea.Game.World.Entity.AIEnvironment
   alias ThistleTea.Game.World.Metadata
   alias ThistleTea.Game.World.Position
   alias ThistleTea.Game.World.Position.ClientMotion
@@ -86,6 +91,66 @@ defmodule ThistleTea.Game.World.PresenceTest do
       assert {:error, :bad_targets} = CastValidation.validate(caster, undead_only, targets, info, 1_000)
       assert SpellTargetResolver.resolve(caster, undead_only, targets) == []
     end
+  end
+
+  describe "sync/2 spell activity" do
+    setup [:spell_observer]
+
+    test "ongoing channels count as casts, while auto-repeat requires an explicit request", %{
+      caster: caster,
+      observer: observer,
+      observe: observe
+    } do
+      guid = caster.object.guid
+      channel = %Cast{phase: :channel_tick, channel_ms: -1, ends_at: nil}
+      Presence.enter(%{caster | internal: %{caster.internal | casting: channel}}, %{alive?: true})
+      active = observe.(5_000)
+      assert Perception.casting?(active, guid)
+
+      shortened = %{channel | channel_ms: 2_000, ends_at: 5_100}
+      Presence.sync(%{caster | internal: %{caster.internal | casting: shortened}}, %{})
+      assert Perception.casting?(observe.(5_099), guid)
+      refute Perception.casting?(observe.(5_100), guid)
+
+      shot = %{target_guid: observer.object.guid}
+      Presence.sync(%{caster | internal: %{caster.internal | auto_shot: shot}}, %{})
+      repeating = observe.(5_101)
+      refute Perception.casting?(repeating, guid)
+      assert Perception.casting?(repeating, guid, include_auto_repeat?: true)
+    end
+
+    test "observers see active casts through pushback, expiry and cancellation", %{
+      caster: caster,
+      observer: observer,
+      observe: observe
+    } do
+      guid = caster.object.guid
+
+      spell = %Spell{id: Unique.integer(), cast_time_ms: 2_000}
+      cast = Cast.new(spell, Target.unit(observer.object.guid), 1_000)
+      caster = %{caster | internal: %{caster.internal | casting: cast}}
+      Presence.enter(caster, %{alive?: true})
+      assert Perception.casting?(observe.(2_999), guid)
+      refute Perception.casting?(observe.(3_000), guid)
+
+      {delayed, _} = Cast.push_back_cast(cast, 2_000)
+      caster = %{caster | internal: %{caster.internal | casting: delayed}}
+      Presence.sync(caster, %{})
+      assert Perception.casting?(observe.(3_000), guid)
+      Presence.sync(caster, %{alive?: false})
+      refute Perception.casting?(observe.(3_000), guid)
+      Presence.sync(Casting.cancel(caster, 3_001), %{alive?: true})
+      refute Perception.casting?(observe.(3_001), guid)
+    end
+  end
+
+  defp spell_observer(_context) do
+    world = WorldRef.instance(999, Unique.integer())
+    caster = character(world, {5.0, 2.0, 3.0, 0.0}, 12)
+    observer = character(world, {1.0, 2.0, 3.0, 0.0}, 12)
+    on_exit(fn -> Presence.leave(caster) end)
+    observe = fn now -> AIEnvironment.context(observer, now, Request.actor(caster.object.guid)).perception end
+    {:ok, caster: caster, observer: observer, observe: observe}
   end
 
   describe "sync/2" do

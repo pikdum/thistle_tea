@@ -102,6 +102,7 @@ defmodule ThistleTea.Game.Core.AI.AIEventTest do
 
       expected = %{
         10 => :ooc_los,
+        13 => :target_casting,
         15 => :friendly_is_cc,
         16 => :friendly_missing_buff,
         17 => :summoned_unit,

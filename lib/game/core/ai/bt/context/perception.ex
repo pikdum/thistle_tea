@@ -51,6 +51,16 @@ defmodule ThistleTea.Game.Core.AI.BT.Context.Perception do
     end
   end
 
+  def casting?(%__MODULE__{now: now} = perception, guid, opts \\ []) do
+    case metadata(perception, guid) do
+      %{alive?: false} -> false
+      %{spell_activity: {:casting, nil}} -> true
+      %{spell_activity: {:casting, deadline}} when is_integer(deadline) -> now < deadline
+      %{spell_activity: :auto_repeat} -> Keyword.get(opts, :include_auto_repeat?, false)
+      _ -> false
+    end
+  end
+
   def moving?(%__MODULE__{} = perception, guid) do
     case observation(perception, guid) do
       %Observation{moving?: moving?} -> moving?

@@ -558,7 +558,8 @@ defmodule ThistleTea.Game.Core.AI.BT.Mob.Spells do
       CreatureSpell.flag?(entry, :target_unreachable) ->
         false
 
-      CreatureSpell.flag?(entry, :target_casting) ->
+      CreatureSpell.flag?(entry, :target_casting) and
+          not Perception.casting?(context.perception, target_guid, include_auto_repeat?: true) ->
         false
 
       CreatureSpell.flag?(entry, :aura_not_present) and target_has_spell?(state, target_guid, entry.spell_id, context) ->
