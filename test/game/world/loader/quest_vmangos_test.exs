@@ -6,11 +6,16 @@ defmodule ThistleTea.Game.World.Loader.QuestVmangosTest do
   alias ThistleTea.Game.Core.Condition.Context
   alias ThistleTea.Game.Core.Condition.InstanceDataSnapshot, as: Snapshot
   alias ThistleTea.Game.Core.Condition.Subject
+  alias ThistleTea.Game.Core.Entity.Character
+  alias ThistleTea.Game.Core.Entity.Component.Player
   alias ThistleTea.Game.Core.Entity.ItemTemplate
   alias ThistleTea.Game.Core.Guid
   alias ThistleTea.Game.Core.Quest
   alias ThistleTea.Game.Core.Quest.QuestDependencies.Prerequisite
+  alias ThistleTea.Game.Core.Quest.QuestLog
   alias ThistleTea.Game.Core.WorldRef
+  alias ThistleTea.Game.World.Entity.Player.Quests
+  alias ThistleTea.Game.World.Loader.Loot, as: LootLoader
   alias ThistleTea.Game.World.Loader.Quest, as: QuestLoader
 
   @moduletag :vmangos_db
@@ -22,6 +27,17 @@ defmodule ThistleTea.Game.World.Loader.QuestVmangosTest do
   end
 
   describe "load_all/0" do
+    test "Ferocitas drops the necklace containing Tallonkai's Jewel" do
+      {:ok, log} = QuestLog.add(%{}, 2459)
+      character = %Character{player: %Player{quest_log: log}}
+      needed = Quests.needed_items(character)
+
+      loot = LootLoader.generate(7234, 0, 0, &MapSet.member?(needed, &1))
+      assert Enum.any?(loot.items, &(&1.item_id == 8049 and &1.quest_item))
+      assert MapSet.member?(needed, 8050)
+      assert Quests.quest_item_counts(character) == %{8050 => 0}
+    end
+
     test "preloads patch-appropriate world event links" do
       for {id, event} <- [{172, 10}, {1_468, 10}, {8_311, 12}, {8_980, 8}] do
         assert %Quest{event_id: ^event} = QuestLoader.get(id)

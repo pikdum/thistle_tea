@@ -198,6 +198,7 @@ defmodule ThistleTea.Game.World.Loader.Quest do
       end_text: row.end_text || "",
       objective_texts: Enum.map(1..4, fn i -> Map.get(row, :"objective_text#{i}") || "" end),
       required_items: indexed_id_counts(row, :req_item_id, :req_item_count, 4),
+      source_drops: id_count_pairs(row, :req_source_id, :req_source_count, 4, 0),
       required_kills: required_kills(row),
       required_entity_objectives: required_entity_objectives(row),
       objective_slots: objective_slots(row),
@@ -224,11 +225,11 @@ defmodule ThistleTea.Game.World.Loader.Quest do
     }
   end
 
-  defp id_count_pairs(row, id_prefix, count_prefix, slots) do
+  defp id_count_pairs(row, id_prefix, count_prefix, slots, minimum \\ 1) do
     Enum.flat_map(1..slots, fn i ->
       id = Map.get(row, :"#{id_prefix}#{i}") || 0
       count = Map.get(row, :"#{count_prefix}#{i}") || 0
-      if id > 0, do: [{id, max(count, 1)}], else: []
+      if id > 0, do: [{id, max(count, minimum)}], else: []
     end)
   end
 

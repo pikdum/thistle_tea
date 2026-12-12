@@ -23,6 +23,20 @@ defmodule ThistleTea.Game.World.Entity.Player.RaidQuestsTest do
   setup [:quests]
 
   describe "needed_items/1" do
+    test "publishes source drops to party members only while eligible", %{state: state, normal: normal} do
+      source = Unique.integer()
+      quest = %{normal | required_items: [], source_drops: [{source, 1}]}
+      :ets.insert(QuestLoader, {{:quest, quest.id}, quest})
+
+      Quests.sync_needed_items(state.character)
+      assert MapSet.member?(Metadata.get(state.guid).needed_quest_items, source)
+      refute Quest.deliver?(quest)
+
+      {:ok, _} = PartySystem.convert_raid(state.guid)
+      Quests.sync_needed_items(state.character)
+      refute MapSet.member?(Metadata.get(state.guid).needed_quest_items, source)
+    end
+
     test "hides ordinary quest drops in a raid and restores them on departure", %{
       state: state,
       other: other,

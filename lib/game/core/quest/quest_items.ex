@@ -1,8 +1,9 @@
 defmodule ThistleTea.Game.Core.Quest.QuestItems do
   @moduledoc """
   Quest starter ownership, source-item counts, and atomic inventory requests.
-  Source counts include bank storage. Abandonment consumes quest-bound
-  objectives and restores a distinct quest-starting item when appropriate.
+  Banked items count toward source drops. Only carried objectives count
+  toward delivery. Abandonment consumes quest-bound objectives and
+  restores a distinct quest-starting item when appropriate.
   """
 
   alias ThistleTea.Game.Core.Entity.Character
@@ -12,6 +13,31 @@ defmodule ThistleTea.Game.Core.Quest.QuestItems do
   alias ThistleTea.Game.Core.Inventory
   alias ThistleTea.Game.Core.Inventory.Batch
   alias ThistleTea.Game.Core.Quest
+
+  def needed_drops(%Player{} = player, %Quest{} = quest, get_item) do
+    objectives =
+      for {_index, id, count} <- quest.required_items,
+          Inventory.count_entry(player, id, get_item) < count,
+          do: id
+
+    objectives ++ missing_sources(player, quest.source_drops, get_item)
+  end
+
+  defp missing_sources(_player, [], _get_item), do: []
+
+  defp missing_sources(player, drops, get_item) do
+    owned = player |> Inventory.all_owned_items(get_item) |> Enum.group_by(& &1.object.entry)
+
+    for {id, count} <- drops, needs_source?(Map.get(owned, id, []), count), do: id
+  end
+
+  defp needs_source?([], _count), do: true
+
+  defp needs_source?([first | _] = items, count) do
+    template = Item.template(first)
+    limit = if count > 0, do: count, else: template.stackable
+    Enum.sum_by(items, &(&1.item.stack_count || 1)) < max(template.max_count, limit)
+  end
 
   def starter(%Character{object: %{guid: owner}, player: player}, guid, quest_id, get_item) when quest_id > 0 do
     with %Item{item: %{owner: ^owner}} = item <- get_item.(guid),

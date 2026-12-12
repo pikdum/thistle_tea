@@ -11,6 +11,39 @@ defmodule ThistleTea.Game.Core.Quest.QuestItemsTest do
   alias ThistleTea.Game.Core.Inventory.ChangeSet
   alias ThistleTea.Game.Core.Quest
   alias ThistleTea.Game.Core.Quest.QuestItems
+  alias ThistleTea.Test.Unique
+
+  describe "needed_drops/3" do
+    test "counts banked sources but requires turn-ins in carried inventory" do
+      source = %ItemTemplate{entry: Unique.integer(), stackable: 20}
+      objective = %ItemTemplate{entry: Unique.integer()}
+      first = Item.build(source, Unique.integer(), stack_count: 2)
+      second = Item.build(source, Unique.integer(), stack_count: 3)
+      banked = Item.build(objective, Unique.integer())
+      items = lookup([first, second, banked])
+      player = %Player{inv1: first.object.guid, bank1: banked.object.guid}
+      quest = %Quest{required_items: [{0, objective.entry, 1}], source_drops: [{source.entry, 5}]}
+
+      assert QuestItems.needed_drops(player, quest, items) == [objective.entry, source.entry]
+      player = %{player | bank2: second.object.guid}
+      assert QuestItems.needed_drops(player, quest, items) == [objective.entry]
+    end
+
+    test "uses one stack for an unspecified count and honors the unique allowance" do
+      entry = Unique.integer()
+      template = %ItemTemplate{entry: entry, stackable: 5, max_count: 4}
+      item = Item.build(template, Unique.integer(), stack_count: 3)
+      player = %Player{inv1: item.object.guid}
+      items = lookup([item])
+
+      assert QuestItems.needed_drops(player, %Quest{source_drops: [{entry, 1}]}, items) == [entry]
+      item = %{item | item: %{item.item | stack_count: 4}}
+      assert QuestItems.needed_drops(player, %Quest{source_drops: [{entry, 1}]}, lookup([item])) == []
+      assert QuestItems.needed_drops(player, %Quest{source_drops: [{entry, 0}]}, lookup([item])) == [entry]
+      item = %{item | item: %{item.item | stack_count: 5}}
+      assert QuestItems.needed_drops(player, %Quest{source_drops: [{entry, 0}]}, lookup([item])) == []
+    end
+  end
 
   describe "starter/4" do
     test "resolves only an owned instance that starts the requested quest" do

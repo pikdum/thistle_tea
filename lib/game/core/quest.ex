@@ -50,6 +50,7 @@ defmodule ThistleTea.Game.Core.Quest do
     end_text: "",
     objective_texts: [],
     required_items: [],
+    source_drops: [],
     required_kills: [],
     required_entity_objectives: [],
     objective_slots: [],

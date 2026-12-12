@@ -5,6 +5,7 @@ defmodule ThistleTea.Game.World.Loader.QuestTest do
   alias ThistleTea.Game.Core.Condition
   alias ThistleTea.Game.Core.Quest
   alias ThistleTea.Game.World.Loader.Quest, as: QuestLoader
+  alias ThistleTea.Test.Unique
 
   describe "attach_required_condition/2" do
     test "attaches a supplied resolved tree" do
@@ -29,6 +30,16 @@ defmodule ThistleTea.Game.World.Loader.QuestTest do
   end
 
   describe "build/1" do
+    test "preserves unspecified source counts and skips empty drop slots" do
+      row = %Mangos.QuestTemplate{
+        req_source_id1: Unique.integer(),
+        req_source_id4: Unique.integer(),
+        req_source_count4: 5
+      }
+
+      assert QuestLoader.build(row).source_drops == [{row.req_source_id1, 0}, {row.req_source_id4, 5}]
+    end
+
     test "translates core fields from a quest_template row" do
       row = %Mangos.QuestTemplate{
         entry: 33,

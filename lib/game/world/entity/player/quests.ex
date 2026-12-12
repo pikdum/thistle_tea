@@ -597,11 +597,10 @@ defmodule ThistleTea.Game.World.Entity.Player.Quests do
 
   defp missing_items(player, quest_id, raid_restricted?) do
     case QuestLoader.get(quest_id) do
-      %Quest{required_items: required_items} = quest ->
-        for {_index, item_id, required_count} <- required_items,
-            not raid_restricted? or Quest.allowed_in_raid?(quest),
-            Inventory.count_entry(player, item_id, &ItemStore.get/1) < required_count,
-            do: item_id
+      %Quest{} = quest ->
+        if not raid_restricted? or Quest.allowed_in_raid?(quest),
+          do: QuestItems.needed_drops(player, quest, &ItemStore.get/1),
+          else: []
 
       nil ->
         []
