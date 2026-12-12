@@ -80,6 +80,14 @@ defmodule ThistleTea.Game.World.Entity.Mob.PetTargetingTest do
       Process.cancel_timer(defended.internal.ai_tick_ref)
     end
 
+    test "release before delivery discards queued pet reactions", %{pet: pet, target: target} do
+      released = %{pet | internal: %{pet.internal | pet: nil}}
+
+      for reaction <- [:owner_attacked, :pet_attacked] do
+        assert {:noreply, ^released} = MobServer.handle_info({reaction, target}, released)
+      end
+    end
+
     test "death before delivery prevents retaliation", %{pet: pet, target: target} do
       dead = Entity.take_damage(pet, 100, 1_000, source: target)
       assert {:noreply, ^dead, {:continue, :maybe_broadcast}} = MobServer.handle_info({:pet_attacked, target}, dead)

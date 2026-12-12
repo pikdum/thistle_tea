@@ -1585,6 +1585,9 @@ defmodule ThistleTea.Game.World.Entity.Mob do
       {:noreply, state}
   end
 
+  def handle_info({reaction, _attacker_guid}, %Mob{} = state) when reaction in [:owner_attacked, :pet_attacked],
+    do: {:noreply, state}
+
   def handle_info({:owner_killed, owner, victim}, %Mob{internal: %{pet: %Pet{owner_guid: owner}}} = state) do
     state = state |> pet_victim_died(victim, Time.now()) |> wake_ai_tick()
     {:noreply, state, {:continue, :maybe_broadcast}}
