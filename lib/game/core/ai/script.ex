@@ -42,6 +42,7 @@ defmodule ThistleTea.Game.Core.AI.Script do
   alias ThistleTea.Game.Core.AI.BT.WaypointHold
   alias ThistleTea.Game.Core.AI.CreatureSpell
   alias ThistleTea.Game.Core.AI.CreatureSpellList
+  alias ThistleTea.Game.Core.AI.HostileTarget
   alias ThistleTea.Game.Core.AI.Script.PetCommand
   alias ThistleTea.Game.Core.AI.Script.Run
   alias ThistleTea.Game.Core.AI.ScriptStep
@@ -76,12 +77,12 @@ defmodule ThistleTea.Game.Core.AI.Script do
   alias ThistleTea.Game.Core.Math
   alias ThistleTea.Game.Core.Movement
   alias ThistleTea.Game.Core.Pet.Guardians
-  alias ThistleTea.Game.Core.Spell
   alias ThistleTea.Game.Core.Spell.Cast
   alias ThistleTea.Game.Core.Spell.Casting
   alias ThistleTea.Game.Core.Spell.Range, as: SpellRange
   alias ThistleTea.Game.Core.WorldRef
 
+  require HostileTarget
   require Logger
 
   @max_phase 31
@@ -90,7 +91,6 @@ defmodule ThistleTea.Game.Core.AI.Script do
   @unattached_object 1
   @signal_hold 1
   @unit_flag_player_controlled 0x00000008
-  @mana_power 0
   @scripted_event_commands [
     :set_server_variable,
     :start_map_event,
@@ -226,7 +226,7 @@ defmodule ThistleTea.Game.Core.AI.Script do
          perception: perception
        })
        when is_number(minimum) do
-    case SpellRange.surface_distance_2d(state, perceived_target(perception, target)) do
+    case SpellRange.surface_distance_2d(state, Perception.range_target(perception, target)) do
       {:ok, distance} -> distance > minimum
       _missing -> false
     end
@@ -1962,16 +1962,7 @@ defmodule ThistleTea.Game.Core.AI.Script do
 
   defp resolve_target(_state, %ScriptStep{target_type: :provided}, provided), do: provided
 
-  defp resolve_target(state, %ScriptStep{target_type: target_type}, _provided)
-       when target_type in [
-              :victim,
-              :hostile_second_aggro,
-              :hostile_last_aggro,
-              :hostile_random,
-              :hostile_random_not_top
-            ] do
-    victim(state)
-  end
+  defp resolve_target(state, %ScriptStep{target_type: :victim}, _provided), do: victim(state)
 
   defp resolve_target(_state, %ScriptStep{target_type: {:unsupported, target_type}} = step, _provided) do
     Logger.debug("Script #{step.script_id}: target type #{target_type} unsupported, skipping")
@@ -1988,16 +1979,9 @@ defmodule ThistleTea.Game.Core.AI.Script do
     find_creature_with_entry(state, step, target_type, perception, random)
   end
 
-  defp resolve_target(state, %ScriptStep{target_type: target_type} = step, _provided, %Context{} = context)
-       when target_type in [
-              :hostile_second_aggro,
-              :hostile_last_aggro,
-              :hostile_random,
-              :hostile_random_not_top,
-              :hostile_nearest,
-              :hostile_farthest
-            ] do
-    resolve_hostile_target(state, step, context)
+  defp resolve_target(state, %ScriptStep{target_type: kind} = step, _provided, %Context{} = context)
+       when HostileTarget.selector?(kind) do
+    HostileTarget.select(state, kind, step.target_param1, selector_spell(state, step), context)
   end
 
   defp resolve_target(state, %ScriptStep{target_type: target_type} = step, _provided, %Context{
@@ -2008,10 +1992,12 @@ defmodule ThistleTea.Game.Core.AI.Script do
     find_game_object_with_entry(state, step, target_type, perception, random)
   end
 
-  defp resolve_target(state, %ScriptStep{target_type: :owner_hostile_random, target_param1: flags}, _provided, %Context{
-         perception: perception,
-         random: random
-       }) do
+  defp resolve_target(
+         state,
+         %ScriptStep{target_type: :owner_hostile_random, target_param1: flags},
+         _provided,
+         %Context{perception: perception, random: random} = context
+       ) do
     victim = victim(state)
     owner = owner_guid(state)
 
@@ -2019,7 +2005,7 @@ defmodule ThistleTea.Game.Core.AI.Script do
     |> Perception.metadata(owner)
     |> Kernel.||(%{})
     |> Map.get(:combat_targets, [])
-    |> Enum.filter(&(&1 != victim and target_flags_allow?(&1, flags, perception)))
+    |> Enum.filter(&(&1 != victim and HostileTarget.flags_allow?(state, &1, flags, context)))
     |> case do
       [] -> nil
       candidates -> Random.choice(random, candidates)
@@ -2372,89 +2358,10 @@ defmodule ThistleTea.Game.Core.AI.Script do
     end
   end
 
-  defp resolve_hostile_target(
-         state,
-         %ScriptStep{target_type: target_type, target_param1: flags} = step,
-         %Context{} = context
-       ) do
-    spell = selector_spell(state, step)
-
-    candidates =
-      state
-      |> Threat.entries()
-      |> Enum.map(&elem(&1, 0))
-      |> skip_top_candidate(target_type)
-      |> Enum.filter(fn guid ->
-        target_flags_allow?(guid, flags, context.perception) and
-          target_spell_allows?(state, spell, guid, context.perception)
-      end)
-
-    select_hostile_target(target_type, candidates, state, context)
-  end
-
-  defp skip_top_candidate(candidates, target_type) when target_type in [:hostile_second_aggro, :hostile_random_not_top],
-    do: Enum.drop(candidates, 1)
-
-  defp skip_top_candidate(candidates, _target_type), do: candidates
-
   defp selector_spell(%{internal: %Internal{spellbook: spellbook}}, %ScriptStep{command: :cast_spell, datalong: id}),
     do: Map.get(spellbook, id)
 
   defp selector_spell(_state, %ScriptStep{}), do: nil
-
-  defp target_spell_allows?(state, %Spell{} = spell, guid, perception) do
-    target = perceived_target(perception, guid)
-    Map.get(target, :alive?) != false and SpellRange.selection_in_range?(state, spell, target)
-  end
-
-  defp target_spell_allows?(_state, _spell, _guid, _perception), do: true
-
-  defp perceived_target(perception, guid) do
-    perception
-    |> Perception.metadata(guid)
-    |> Kernel.||(%{})
-    |> Map.merge(%{guid: guid, position: Perception.position(perception, guid)})
-  end
-
-  defp select_hostile_target(_target_type, [], _state, %Context{}), do: nil
-  defp select_hostile_target(:hostile_second_aggro, [second | _rest], _state, %Context{}), do: second
-  defp select_hostile_target(:hostile_last_aggro, candidates, _state, %Context{}), do: List.last(candidates)
-
-  defp select_hostile_target(:hostile_random, candidates, _state, %Context{random: random}) do
-    Random.choice(random, candidates)
-  end
-
-  defp select_hostile_target(:hostile_random_not_top, candidates, _state, %Context{random: random}),
-    do: Random.choice(random, candidates)
-
-  defp select_hostile_target(:hostile_nearest, candidates, _state, %Context{perception: perception}) do
-    distance_extreme(candidates, perception, :nearest)
-  end
-
-  defp select_hostile_target(:hostile_farthest, candidates, state, %Context{perception: perception}) do
-    candidates
-    |> Enum.flat_map(fn guid ->
-      distance =
-        case SpellRange.combat_distance(state, perceived_target(perception, guid)) do
-          {:ok, distance} -> distance
-          _missing -> Perception.distance(perception, guid)
-        end
-
-      if is_number(distance), do: [{guid, distance}], else: []
-    end)
-    |> Enum.max_by(&elem(&1, 1), fn -> {nil, 0} end)
-    |> elem(0)
-  end
-
-  defp target_flags_allow?(guid, flags, perception) do
-    (!flag?(flags, 0x001) or Perception.line_of_sight?(perception, guid)) and
-      (!flag?(flags, 0x002) or Guid.entity_type(guid) == :player) and
-      (!flag?(flags, 0x004) or match?(%{power_type: @mana_power}, Perception.metadata(perception, guid))) and
-      (!flag?(flags, 0x200) or Guid.entity_type(guid) == :player)
-  end
-
-  defp flag?(flags, mask) when is_integer(flags), do: (flags &&& mask) != 0
-  defp flag?(_flags, _mask), do: false
 
   defp owner_guid(%{internal: %{pet: %Pet{owner_guid: guid}}}) when is_integer(guid) and guid > 0, do: guid
 
@@ -2468,19 +2375,4 @@ defmodule ThistleTea.Game.Core.AI.Script do
     do: Hostility.valid_hostile_target?(source, target)
 
   defp player_reaction_allows?(:nearest_friendly_player, source, target), do: Hostility.friendly?(source, target)
-
-  defp distance_extreme(candidates, perception, direction) do
-    candidates
-    |> Enum.flat_map(fn guid ->
-      case Perception.distance(perception, guid) do
-        distance when is_number(distance) -> [{guid, distance}]
-        _missing -> []
-      end
-    end)
-    |> case do
-      [] -> nil
-      distances when direction == :nearest -> distances |> Enum.min_by(&elem(&1, 1)) |> elem(0)
-      distances -> distances |> Enum.max_by(&elem(&1, 1)) |> elem(0)
-    end
-  end
 end

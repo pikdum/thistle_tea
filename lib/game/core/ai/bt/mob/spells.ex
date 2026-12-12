@@ -17,6 +17,7 @@ defmodule ThistleTea.Game.Core.AI.BT.Mob.Spells do
   alias ThistleTea.Game.Core.AI.BT.Pet.Autocast
   alias ThistleTea.Game.Core.AI.CreatureSpell
   alias ThistleTea.Game.Core.AI.CreatureSpellList
+  alias ThistleTea.Game.Core.AI.HostileTarget
   alias ThistleTea.Game.Core.AI.Script
   alias ThistleTea.Game.Core.Aura, as: AuraCore
   alias ThistleTea.Game.Core.Combat, as: CombatCore
@@ -36,6 +37,8 @@ defmodule ThistleTea.Game.Core.AI.BT.Mob.Spells do
   alias ThistleTea.Game.Core.Spell.CastValidation
   alias ThistleTea.Game.Core.Spell.Range
   alias ThistleTea.Game.Core.Spell.Target
+
+  require HostileTarget
 
   @list_tick_ms 1_200
   @channel_wake_ms 50
@@ -421,15 +424,12 @@ defmodule ThistleTea.Game.Core.AI.BT.Mob.Spells do
     guid
   end
 
-  def resolve_target(%Mob{unit: %Unit{target: target}}, %CreatureSpell{cast_target: cast_target}, _spell, %Context{})
-      when cast_target in [
-             :victim,
-             :hostile_second_aggro,
-             :hostile_last_aggro,
-             :hostile_random,
-             :hostile_random_not_top
-           ] and is_integer(target) and target > 0 do
-    target
+  def resolve_target(%Mob{unit: %Unit{target: target}}, %CreatureSpell{cast_target: :victim}, _spell, %Context{})
+      when is_integer(target) and target > 0, do: target
+
+  def resolve_target(%Mob{} = state, %CreatureSpell{cast_target: kind} = entry, spell, %Context{} = context)
+      when HostileTarget.selector?(kind) do
+    HostileTarget.select(state, kind, entry.target_param1, spell, context)
   end
 
   def resolve_target(

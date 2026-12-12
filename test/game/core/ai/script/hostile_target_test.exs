@@ -6,6 +6,8 @@ defmodule ThistleTea.Game.Core.AI.Script.HostileTargetTest do
   alias ThistleTea.Game.Core.AI.BT.Context.Perception
   alias ThistleTea.Game.Core.AI.BT.Context.Perception.Observation
   alias ThistleTea.Game.Core.AI.BT.Context.Random
+  alias ThistleTea.Game.Core.AI.BT.Mob.Spells, as: MobSpells
+  alias ThistleTea.Game.Core.AI.CreatureSpell
   alias ThistleTea.Game.Core.AI.Script
   alias ThistleTea.Game.Core.AI.ScriptStep
   alias ThistleTea.Game.Core.Effects
@@ -21,6 +23,53 @@ defmodule ThistleTea.Game.Core.AI.Script.HostileTargetTest do
   alias ThistleTea.Test.Unique
 
   setup [:caster]
+
+  describe "resolve_target/4" do
+    test "Magmadar's Lava Bomb variants select opposite power types", %{mob: mob, step: step} do
+      warrior = observation(mob, Unique.integer(), {4.0, 0.0, 0.0}, power_type: 1)
+      mage = observation(mob, Unique.integer(), {20.0, 0.0, 0.0}, power_type: 0)
+      step = %{step | target_type: :hostile_random}
+
+      for {first, second, flags} <- [{warrior, mage, 0x004}, {mage, warrior, 0x1000}] do
+        step = %{step | target_param1: flags}
+        assert_selection(mob, step, [first, second], second.guid)
+        assert_selection(mob, step, [first], nil)
+      end
+    end
+
+    test "selects by threat rank and skips the tank before filtering", %{mob: mob, step: step} do
+      tank = observation(mob, Unique.integer(), {80.0, 0.0, 0.0})
+      second = observation(mob, Unique.integer(), {21.0, 0.0, 0.0})
+      last = observation(mob, Unique.integer(), {10.0, 0.0, 0.0})
+
+      for {selector, selected} <- [
+            {:hostile_second_aggro, second},
+            {:hostile_last_aggro, last},
+            {:hostile_random_not_top, second},
+            {:hostile_nearest, last},
+            {:hostile_farthest, second}
+          ] do
+        assert_selection(mob, %{step | target_type: selector}, [tank, second, last], selected.guid)
+      end
+
+      for selector <- [:hostile_second_aggro, :hostile_random_not_top] do
+        assert_selection(mob, %{step | target_type: selector}, [second], nil)
+      end
+    end
+
+    test "filters melee, ranged and totem targets before rolling", %{mob: mob, step: step} do
+      totem =
+        observation(mob, Guid.from_low_guid(:mob, Unique.integer(), Unique.integer()), {3.0, 0.0, 0.0}, totem?: true)
+
+      near = observation(mob, Unique.integer(), {4.0, 0.0, 0.0})
+      far = observation(mob, Unique.integer(), {20.0, 0.0, 0.0})
+      step = %{step | target_type: :hostile_random}
+
+      assert_selection(mob, %{step | target_param1: 0}, [totem, near], near.guid)
+      assert_selection(mob, %{step | target_param1: 0x140}, [totem, far, near], near.guid)
+      assert_selection(mob, %{step | target_param1: 0x082}, [near, far], far.guid)
+    end
+  end
 
   describe "execute_steps/5" do
     test "filters spell range, line of sight and player flags before choosing", %{mob: mob, step: step} do
@@ -139,6 +188,8 @@ defmodule ThistleTea.Game.Core.AI.Script.HostileTargetTest do
       line_of_sight?: Keyword.get(opts, :line_of_sight?, true),
       metadata: %{
         alive?: Keyword.get(opts, :alive?, true),
+        power_type: Keyword.get(opts, :power_type),
+        totem?: Keyword.get(opts, :totem?, false),
         combat_reach: Keyword.get(opts, :combat_reach, 1.5),
         bounding_radius: 1.0
       }
@@ -154,6 +205,17 @@ defmodule ThistleTea.Game.Core.AI.Script.HostileTargetTest do
     {mob, _blackboard} = Script.execute_steps(mob, Blackboard.new(), [step], nil, context)
 
     mob
+  end
+
+  defp assert_selection(mob, step, [victim | _] = observations, expected) do
+    threat = observations |> Enum.reverse() |> Enum.with_index(1) |> Map.new(fn {obs, rank} -> {obs.guid, rank} end)
+    mob = %{mob | unit: %{mob.unit | target: victim.guid}, internal: %{mob.internal | threat: threat}}
+    spell = Map.fetch!(mob.internal.spellbook, step.datalong)
+    entry = %CreatureSpell{spell_id: spell.id, cast_target: step.target_type, target_param1: step.target_param1}
+    perception = Perception.new(0, nil, Map.new(observations, &{&1.guid, &1}), %{})
+    context = Context.new(0, perception: perception, random: Random.fixed())
+    assert MobSpells.resolve_target(mob, entry, spell, context) == expected
+    assert targets(cast(mob, step, observations, threat)) == List.wrap(expected)
   end
 
   defp targets(mob), do: for(%Effects.TriggerSpell{target_guid: guid} <- mob.internal.events, do: guid)

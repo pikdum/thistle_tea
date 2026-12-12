@@ -65,6 +65,10 @@ defmodule ThistleTea.Game.Core.AI.BT.Context.Perception do
     end
   end
 
+  def range_target(%__MODULE__{} = perception, guid) do
+    Map.merge(metadata(perception, guid) || %{}, %{guid: guid, position: position(perception, guid)})
+  end
+
   def aggro_level(%__MODULE__{} = perception, guid) do
     case observation(perception, guid) do
       %Observation{controller_level: level} when is_integer(level) -> level

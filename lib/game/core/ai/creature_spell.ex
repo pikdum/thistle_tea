@@ -8,6 +8,8 @@ defmodule ThistleTea.Game.Core.AI.CreatureSpell do
   """
   import Bitwise, only: [&&&: 2]
 
+  alias ThistleTea.Game.Core.AI.ScriptStep
+
   defstruct spell_id: 0,
             probability: 100,
             cast_target: :victim,
@@ -100,13 +102,7 @@ defmodule ThistleTea.Game.Core.AI.CreatureSpell do
   defp cast_flags(_flags), do: MapSet.new()
 
   defp cast_target(0), do: :self
-  defp cast_target(1), do: :victim
-  defp cast_target(2), do: :hostile_second_aggro
-  defp cast_target(3), do: :hostile_last_aggro
-  defp cast_target(4), do: :hostile_random
-  defp cast_target(5), do: :hostile_random_not_top
-  defp cast_target(6), do: :victim
-  defp cast_target(7), do: :victim
+  defp cast_target(id) when id in 1..7, do: ScriptStep.decode_target_type(id)
   defp cast_target(16), do: :friendly
   defp cast_target(17), do: :friendly_injured
   defp cast_target(18), do: :friendly_injured_except

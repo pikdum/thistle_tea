@@ -1934,7 +1934,7 @@ defmodule ThistleTea.Game.World.Entity.Mob do
   end
 
   defp control_metadata(%Mob{internal: %Internal{totem: %Totem{owner_guid: owner}}}) do
-    %{owner_guid: owner, pet_profile: nil}
+    %{owner_guid: owner, pet_profile: nil, totem?: true}
   end
 
   defp control_metadata(%Mob{}), do: %{owner_guid: nil, pet_profile: nil, pet_kind: nil}
