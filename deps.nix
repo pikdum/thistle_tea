@@ -189,7 +189,7 @@ let
 
       bandit =
         let
-          version = "1.15.0";
+          version = "1.16.0";
           drv = buildMix {
             inherit version;
             name = "bandit";
@@ -198,7 +198,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "bandit";
-              sha256 = "e3b29c4a5107f4bf7dfaa263c50b9b97ddcc132622197c110e2e10a921641c44";
+              sha256 = "e8257446de1a7e7d66751f8830a30edc2a360fba9ccffd4f59fe11a0ed45992d";
             };
 
             beamDeps = [
@@ -496,7 +496,7 @@ let
 
       hpax =
         let
-          version = "1.1.0";
+          version = "1.1.1";
           drv = buildMix {
             inherit version;
             name = "hpax";
@@ -505,7 +505,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "hpax";
-              sha256 = "0b8d0f05832f55571d65ac720f79bf8994138ffbb133209dc4685eae0ad456a8";
+              sha256 = "0eef23a72942a8959cd77f61ba681cf1f0a5c55082414d501a89cda411a86c78";
             };
           };
         in
@@ -684,7 +684,7 @@ let
 
       plug =
         let
-          version = "1.20.4";
+          version = "1.20.5";
           drv = buildMix {
             inherit version;
             name = "plug";
@@ -693,7 +693,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "plug";
-              sha256 = "96ee42c0b8b35bcb14e3e65afb85abe9bb7745a8576e8c602802bbb01e5acf72";
+              sha256 = "a52c27132d14e7cbbb0aeee2d038cdd74e204a8b3850ef2c16b2bb56369f01d2";
             };
 
             beamDeps = [
@@ -819,7 +819,7 @@ let
 
       websock =
         let
-          version = "0.5.3";
+          version = "0.5.4";
           drv = buildMix {
             inherit version;
             name = "websock";
@@ -828,7 +828,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "websock";
-              sha256 = "6105453d7fac22c712ad66fab1d45abdf049868f253cf719b625151460b8b453";
+              sha256 = "b448d8ccababb421a9757ac6b4e59a0acdd0952462cb7c0c1185f835b4d49bbe";
             };
           };
         in
