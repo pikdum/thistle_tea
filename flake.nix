@@ -152,8 +152,8 @@
           };
 
           vmangos-db-snapshot = pkgs.fetchurl {
-            url = "https://github.com/vmangos/core/releases/download/db_latest/db-sqlite-74be724.zip";
-            hash = "sha256-khJSZQq+Tmj4exk7nLhzwr1l2ltz9NgM5QvMvsC6Nv4=";
+            url = "https://github.com/vmangos/core/releases/download/db_latest/db-sqlite-467fc53.zip";
+            hash = "sha256-M9u7I9syKk37hvpRlA/6h215iPGZvIr488+YR+9ec1Y=";
           };
 
           # namigator's MapBuilder CLI, built from the pinned fork via CMake.
@@ -310,9 +310,25 @@
             '';
           };
 
-          vmangos-db = pkgs.stdenv.mkDerivation {
+          # The rolling upstream release deleted the original ZIP. Recover the
+          # already-flattened 467fc53 database from our signed Cachix archive.
+          # Keep the raw ZIP generator below for a future snapshot refresh.
+          vmangos-db-recovered = pkgs.fetchurl {
+            url = "https://thistle-tea.cachix.org/nar/d2b56c5a-33f7-4be6-9f05-398a2e5db281.nar.zst";
+            name = "vmangos-db-467fc53.nar.zst";
+            sha256 = "bddad4990201f931edac983ad4012d5baca28c478d627b316e0816e3a836ff70";
+          };
+
+          vmangos-db = pkgs.runCommand "vmangos-db-467fc53" {
+            nativeBuildInputs = [ pkgs.nix pkgs.zstd pkgs.coreutils ];
+          } ''
+            zstd -dc ${vmangos-db-recovered} | nix-store --restore "$out"
+            echo "190cb3b3415e1161ea89a7c0b031d3bffb4831f2fbbf631c8da410493e22e53f  $out/vmangos.sqlite" | sha256sum -c -
+          '';
+
+          vmangos-db-from-zip = pkgs.stdenv.mkDerivation {
             pname = "vmangos-db";
-            version = "74be724";
+            version = "467fc53";
 
             src = vmangos-db-snapshot;
             dontUnpack = true;
