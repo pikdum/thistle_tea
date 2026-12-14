@@ -551,7 +551,7 @@ let
 
       phoenix =
         let
-          version = "1.8.17";
+          version = "1.8.18";
           drv = buildMix {
             inherit version;
             name = "phoenix";
@@ -560,7 +560,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "phoenix";
-              sha256 = "21fd4d6a33c6af4e86b95156a49815a59140c2ba4ef8cf19565dbb7be881633e";
+              sha256 = "ca4a627c785835c13c645baa45af645271eb7287eae1e57ea6f53e1fe72858b6";
             };
 
             beamDeps = [
@@ -684,7 +684,7 @@ let
 
       plug =
         let
-          version = "1.20.4";
+          version = "1.20.5";
           drv = buildMix {
             inherit version;
             name = "plug";
@@ -693,7 +693,7 @@ let
             src = fetchHex {
               inherit version;
               pkg = "plug";
-              sha256 = "96ee42c0b8b35bcb14e3e65afb85abe9bb7745a8576e8c602802bbb01e5acf72";
+              sha256 = "a52c27132d14e7cbbb0aeee2d038cdd74e204a8b3850ef2c16b2bb56369f01d2";
             };
 
             beamDeps = [
