@@ -253,7 +253,7 @@ nix develop .#wow-tools            # shell with all of the above + sqlite + mari
 
 ## helpful resources
 
-- [idewave](https://github.com/idewave/idewave-core) - reference implementation
+- [idewave](https://github.com/sergio-ivanuzzo/idewave-core) - reference implementation
 - [mangos](https://github.com/mangoszero/server/) - reference implementation
 - [VMangos](https://github.com/vmangos/core) - world database
 - [mysql2sqlite](https://github.com/vdechef/mysql2sqlite) - convert world database to sqlite
